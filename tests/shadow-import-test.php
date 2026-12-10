@@ -74,7 +74,7 @@ check( 'swap is a single RENAME TABLE', 1 === substr_count( $swap, "'RENAME TABL
 check( 'importer probes CONVERT COLLATE instead of trusting SHOW COLLATION names', false !== strpos( $importer, "CONVERT('a' USING" ) && false !== strpos( $importer, 'collation_probes' ) && false !== strpos( $importer, 'collations_kept' ) );
 
 $guard = file_get_contents( JISENTO_PATH . 'includes/Security/Admin_Guard.php' );
-check( 'plugin updates are blocked during an import', false !== strpos( $guard, 'upgrader_pre_install' ) && false !== strpos( $guard, 'import_running' ) );
+check( 'the guard does not touch WordPress updates', false === strpos( $guard, 'upgrader_pre_install' ) && false === strpos( $guard, 'auto_update_' ) );
 
 $import = file_get_contents( JISENTO_PATH . 'includes/Import/Importer.php' );
 check( 'an empty imported users table does not replace the live one', false !== strpos( $import, 'shadow_users_empty' ) );

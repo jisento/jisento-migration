@@ -115,22 +115,48 @@ class Job_Continuation {
 	}
 
 	/**
+	 * A $_SERVER value as plain text: unslashed and sanitized, or '' when it is not set.
+	 *
+	 * @param string $key Name inside $_SERVER.
+	 * @return string
+	 */
+	private static function server_text( $key ) {
+		return isset( $_SERVER[ $key ] ) ? sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) ) : '';
+	}
+
+	/**
+	 * A $_SERVER value that must keep its %xx escapes (REQUEST_URI, QUERY_STRING): unslashed, and
+	 * reduced to printable ASCII. sanitize_text_field() would delete the %xx parts, so it is not used here.
+	 *
+	 * @param string $key Name inside $_SERVER.
+	 * @return string
+	 */
+	private static function server_raw( $key ) {
+		if ( ! isset( $_SERVER[ $key ] ) ) {
+			return '';
+		}
+		$value = wp_unslash( $_SERVER[ $key ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized on the next line; the whitelist below keeps %xx escapes that sanitize_text_field() would remove.
+		return (string) preg_replace( '/[^\x20-\x7E]/', '', (string) $value );
+	}
+
+	/**
 	 * True when the current HTTP request is POST /jisento/v1/jobs/{id} (the step route only).
 	 *
 	 * @return bool
 	 */
 	public static function is_step_post_request() {
-		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( (string) $_SERVER['REQUEST_METHOD'] ) : '';
+		$method = strtoupper( self::server_text( 'REQUEST_METHOD' ) );
 		if ( 'POST' !== $method ) {
 			return false;
 		}
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+		$uri = self::server_raw( 'REQUEST_URI' );
 		if ( preg_match( '#/jisento/v1/jobs/([A-Za-z0-9_]{8,64})(?:\?|$)#', $uri ) ) {
 			return true;
 		}
 		// Pretty-permalink-free loopback: ?rest_route=/jisento/v1/jobs/{id}
-		$route = isset( $_GET['rest_route'] ) ? (string) $_GET['rest_route'] : '';
-		if ( '' === $route && isset( $_SERVER['QUERY_STRING'] ) && preg_match( '/(?:^|&)rest_route=([^&]+)/', (string) $_SERVER['QUERY_STRING'], $m ) ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing check on a REST request; nothing is changed here, and the REST route verifies the nonce/token itself.
+		$route = isset( $_GET['rest_route'] ) ? sanitize_text_field( wp_unslash( $_GET['rest_route'] ) ) : '';
+		if ( '' === $route && preg_match( '/(?:^|&)rest_route=([^&]+)/', self::server_raw( 'QUERY_STRING' ), $m ) ) {
 			$route = rawurldecode( $m[1] );
 		}
 		return (bool) preg_match( '#^/jisento/v1/jobs/([A-Za-z0-9_]{8,64})$#', $route );
@@ -307,7 +333,7 @@ class Job_Continuation {
 	 * @return string
 	 */
 	public static function job_id_from_request() {
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+		$uri = self::server_raw( 'REQUEST_URI' );
 		if ( preg_match( '#/jisento/v1/jobs/([A-Za-z0-9_]{8,64})#', $uri, $matches ) ) {
 			return $matches[1];
 		}
@@ -341,10 +367,10 @@ class Job_Continuation {
 		$home    = function_exists( 'get_option' ) ? (string) get_option( 'home' ) : '';
 		$site    = function_exists( 'get_option' ) ? (string) get_option( 'siteurl' ) : '';
 		$admin   = function_exists( 'admin_url' ) ? (string) admin_url() : '';
-		$request = isset( $_SERVER['HTTP_HOST'] ) ? preg_replace( '/:\d+$/', '', (string) $_SERVER['HTTP_HOST'] ) : '';
+		$request = preg_replace( '/:\d+$/', '', preg_replace( '/[^A-Za-z0-9.:\[\]-]/', '', self::server_text( 'HTTP_HOST' ) ) );
 		$home_host = self::host_of( $home );
-		$https   = isset( $_SERVER['HTTPS'] ) ? strtolower( (string) $_SERVER['HTTPS'] ) : '';
-		$proto   = isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) ? strtolower( trim( (string) $_SERVER['HTTP_X_FORWARDED_PROTO'] ) ) : '';
+		$https   = strtolower( self::server_text( 'HTTPS' ) );
+		$proto   = strtolower( trim( self::server_text( 'HTTP_X_FORWARDED_PROTO' ) ) );
 		$proto   = trim( explode( ',', $proto )[0] );
 
 		return array(
@@ -365,7 +391,7 @@ class Job_Continuation {
 			'admin_cookie_path'     => defined( 'ADMIN_COOKIE_PATH' ) ? (string) ADMIN_COOKIE_PATH : 'undefined',
 			'user_id'               => function_exists( 'get_current_user_id' ) ? (string) (int) get_current_user_id() : '0',
 			'logged_in'             => ( function_exists( 'is_user_logged_in' ) && is_user_logged_in() ) ? 'yes' : 'no',
-			'nonce_header'          => ( isset( $_SERVER['HTTP_X_WP_NONCE'] ) && '' !== (string) $_SERVER['HTTP_X_WP_NONCE'] ) ? 'present' : 'absent',
+			'nonce_header'          => ( '' !== self::server_text( 'HTTP_X_WP_NONCE' ) ) ? 'present' : 'absent',
 			'continuation_header'   => ( '' !== self::presented() ) ? 'present' : 'absent',
 			'logged_in_cookie'      => self::cookie_presence( defined( 'LOGGED_IN_COOKIE' ) ? LOGGED_IN_COOKIE : '' ),
 			'auth_cookie'           => self::cookie_presence( defined( 'AUTH_COOKIE' ) ? AUTH_COOKIE : '' ),

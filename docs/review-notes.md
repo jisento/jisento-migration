@@ -60,7 +60,7 @@ Uninstall drops this plugin's tables when "Delete backups on uninstall" is on. T
 
 ### `update_modification_detected` — 1
 
-Plugin Check reports `includes/Security/Admin_Guard.php:0` because the file contains the string `auto_update_plugin`; the call is `Admin_Guard::register()` at line 37, `add_filter( 'auto_update_plugin', 'block_auto_update' )`. While an import is running, `block_auto_update()` returns false so WordPress skips that automatic update, and otherwise returns the decision WordPress already made. The same callback is on core’s `auto_update_theme`, and `block_install()` returns a `WP_Error` from core’s `upgrader_pre_install` for the same window. This plugin does not download updates, does not call `plugins_api` or `api.wordpress.org`, and does not replace the update transient.
+The plugin no longer touches WordPress updates: the `auto_update_*` and `upgrader_pre_install` filters were removed after the first directory review. An import only shows an admin notice asking people not to update or delete plugins until it finishes.
 
 ### `WordPress.DB.SlowDBQuery.slow_db_query_meta_key` — 1
 ### `WordPress.DB.SlowDBQuery.slow_db_query_meta_value` — 1

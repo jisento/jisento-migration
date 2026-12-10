@@ -33,38 +33,8 @@ class Admin_Guard {
 	);
 
 	public static function register() {
-		add_filter( 'upgrader_pre_install', array( __CLASS__, 'block_install' ), 10, 2 );
-		add_filter( 'auto_update_plugin', array( __CLASS__, 'block_auto_update' ), 10, 2 );
-		add_filter( 'auto_update_theme', array( __CLASS__, 'block_auto_update' ), 10, 2 );
 		add_action( 'admin_notices', array( __CLASS__, 'notice' ) );
 		register_shutdown_function( array( __CLASS__, 'heal_open_import' ) );
-	}
-
-	/**
-	 * @param mixed $response Install decision.
-	 * @param array $extra    Upgrader context.
-	 * @return mixed
-	 */
-	public static function block_install( $response, $extra = array() ) {
-		unset( $extra );
-		if ( is_wp_error( $response ) || ! self::import_running() ) {
-			return $response;
-		}
-		return new \WP_Error(
-			'jisento_import_running', \esc_html__( 'A Jisento import is still running. Updates are blocked until it finishes so the destination is not left without an administrator.', 'jisento-migration' ));
-	}
-
-	/**
-	 * @param mixed $update Whether to auto-update.
-	 * @param mixed $item   Update item.
-	 * @return mixed
-	 */
-	public static function block_auto_update( $update, $item = null ) {
-		unset( $item );
-		if ( self::import_running() ) {
-			return false;
-		}
-		return $update;
 	}
 
 	public static function notice() {

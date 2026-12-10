@@ -70,9 +70,9 @@ class Local_Storage implements Storage_Adapter {
 			return $stored;
 		}
 		try {
-			$fresh = bin2hex( random_bytes( 4 ) );
+			$fresh = bin2hex( random_bytes( 16 ) );
 		} catch ( \Exception $e ) {
-			$fresh = substr( md5( uniqid( (string) mt_rand(), true ) ), 0, 8 );
+			$fresh = substr( md5( uniqid( (string) mt_rand(), true ) ), 0, 32 );
 		}
 		self::write_suffix_file( $fresh );
 		if ( function_exists( 'update_option' ) ) {

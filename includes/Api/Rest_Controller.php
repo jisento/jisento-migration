@@ -27,7 +27,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // phpcs:disable WordPress.WP.AlternativeFunctions -- Large migration package streams cannot use WP_Filesystem.
-// phpcs:disable Generic.PHP.ForbiddenFunctions -- move_uploaded_file required for resumable upload chunks.
 
 
 class Rest_Controller {
@@ -122,15 +121,6 @@ class Rest_Controller {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( $this, 'delete_backup' ),
-				'permission_callback' => array( $this, 'admin_permission' ),
-			)
-		);
-		register_rest_route(
-			self::NS,
-			'/upload',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( $this, 'upload_package' ),
 				'permission_callback' => array( $this, 'admin_permission' ),
 			)
 		);
@@ -768,35 +758,6 @@ class Rest_Controller {
 		}
 		$registry->delete_by_filename( basename( (string) $name ) );
 		return rest_ensure_response( array( 'deleted' => true ) );
-	}
-
-	public function upload_package( \WP_REST_Request $request ) {
-		$files = $request->get_file_params();
-		if ( empty( $files['file'] ) || ! empty( $files['file']['error'] ) ) {
-			return new \WP_Error( 'jisento_upload', \esc_html__( 'Upload failed.', 'jisento-migration' ), array( 'status' => 400 ) );
-		}
-		$tmp  = $files['file']['tmp_name'];
-		$name = sanitize_file_name( $files['file']['name'] );
-		if ( ! preg_match( '/\.jisento$/i', $name ) ) {
-			$name .= '.jisento';
-		}
-		$dest_rel = 'uploads/' . $name;
-		$dest     = Plugin::instance()->storage->get_path( $dest_rel );
-		wp_mkdir_p( dirname( $dest ) );
-		if ( ! move_uploaded_file( $tmp, $dest ) && ! @copy( $tmp, $dest ) ) {
-			return new \WP_Error( 'jisento_upload', \esc_html__( 'Unable to store the uploaded package.', 'jisento-migration' ), array( 'status' => 500 ) );
-		}
-		$inspect = ( new \Jisento\Migration\Package\Archive() )->inspect( $dest );
-		if ( is_wp_error( $inspect ) ) {
-			@unlink( $dest );
-			return $inspect;
-		}
-		return rest_ensure_response(
-			array(
-				'package'  => $dest_rel,
-				'manifest' => $inspect['manifest'],
-			)
-		);
 	}
 
 	public function list_keys() {

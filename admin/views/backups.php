@@ -40,6 +40,6 @@ $jisento_download_base = add_query_arg(
 		</p>
 	</div>
 </div>
-<script>window.jisento_download_base = <?php echo wp_json_encode( $jisento_download_base ); ?>;</script>
+<?php wp_add_inline_script( 'jisento-admin', 'window.jisento_download_base = ' . wp_json_encode( $jisento_download_base ) . ';', 'before' ); ?>
 <div id="jisento-progress" class="jisento-panel" hidden aria-live="polite"></div>
 <div id="jisento-result" class="jisento-panel" hidden></div>

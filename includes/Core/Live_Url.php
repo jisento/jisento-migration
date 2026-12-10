@@ -148,7 +148,7 @@ class Live_Url {
 	}
 
 	/**
-	 * Raw option_value rows forced back after a Preserve swap (admin_email and DB-stored salts).
+	 * Raw option_value rows forced back after a Preserve swap (admin_email only; never auth keys or salts).
 	 * home/siteurl stay on the pin fields so adopt() can update them during URL replacement.
 	 *
 	 * @return array<string,string>
@@ -158,16 +158,10 @@ class Live_Url {
 		if ( ! isset( $wpdb ) || ! is_object( $wpdb ) ) {
 			return array();
 		}
+		// Only admin_email is copied into the pin file. Authentication keys and salts are never written
+		// outside the database: they stay protected by the "preserved option" rule during the restore.
 		$names = array(
 			'admin_email',
-			'auth_key',
-			'secure_auth_key',
-			'logged_in_key',
-			'nonce_key',
-			'auth_salt',
-			'secure_auth_salt',
-			'logged_in_salt',
-			'nonce_salt',
 		);
 		$out = array();
 		foreach ( $names as $name ) {
