@@ -91,7 +91,6 @@ class Exporter {
 			'exclude_plugins' => array(),
 			'exclude_dirs'    => array(),
 			'exclude_tables'  => array(),
-			'include_core'    => false,
 		);
 		$options = wp_parse_args( $options, $defaults );
 		$options['exclude_plugins'] = array_filter( array_map( 'sanitize_text_field', (array) $options['exclude_plugins'] ) );
@@ -149,10 +148,8 @@ class Exporter {
 				$state['excludes']   = $this->build_excludes( $options );
 				$state['scan_root']  = rtrim( str_replace( '\\', '/', WP_CONTENT_DIR ), '/' );
 				$state['scan_queue'] = $tmp . '/scan-queue.txt';
-				file_put_contents( $state['scan_queue'], WP_CONTENT_DIR );
-				file_put_contents( $state['file_list'], '' );
-				if ( ! empty( $options['include_core'] ) ) {
-					file_put_contents( $state['scan_queue'], WP_CONTENT_DIR . "\n" . ABSPATH . 'wp-admin' . "\n" . ABSPATH . 'wp-includes' );
+				if ( false === file_put_contents( $state['scan_queue'], WP_CONTENT_DIR ) || false === file_put_contents( $state['file_list'], '' ) ) {
+					throw new \RuntimeException( \esc_html__( 'Operation: prepare the file scan. Reason: the work files could not be written (disk full or quota reached). Recovery: free disk space, then press Retry.', 'jisento-migration' ) );
 				}
 			}
 
@@ -286,7 +283,10 @@ class Exporter {
 		fclose( $list );
 
 		$queue = array_slice( $queue, $index );
-		file_put_contents( $queue_path, $queue ? implode( "\n", $queue ) . "\n" : '' );
+		$queue_text = $queue ? implode( "\n", $queue ) . "\n" : '';
+		if ( false === file_put_contents( $queue_path, $queue_text ) ) {
+			throw new \RuntimeException( \esc_html__( 'Operation: save the list of folders still to scan. Reason: the write failed (disk full or quota reached). Recovery: free disk space, then press Retry.', 'jisento-migration' ) );
+		}
 		$state['files_found'] = $found;
 		$state['files_size']  = $size;
 		return ! empty( $queue );
@@ -960,7 +960,7 @@ class Exporter {
 			'charset'           => $GLOBALS['wpdb']->charset,
 			'collate'           => $GLOBALS['wpdb']->collate,
 			'created_at'        => gmdate( 'c' ),
-			'include_core'      => ! empty( $state['options']['include_core'] ),
+			'include_core'      => false, // WordPress core files are never part of a package.
 			'database_size'     => (int) ( $state['db_size'] ?? 0 ),
 			'files_size'        => (int) ( $state['files_size'] ?? 0 ),
 			'uncompressed_size' => (int) ( $state['sql_bytes'] ?? 0 ) + (int) $files_bytes,

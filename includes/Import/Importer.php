@@ -1074,16 +1074,11 @@ class Importer {
 		$relative = ltrim( str_replace( '\\', '/', (string) $relative ), '/' );
 		$core     = 0 === strpos( $relative, 'wp-admin/' ) || 0 === strpos( $relative, 'wp-includes/' );
 		if ( $core ) {
-			if ( empty( $state['manifest']['include_core'] ) ) {
-				if ( ! empty( $state['legacy'] ) ) {
-					return '';
-				}
-				/* translators: %s: runtime values. */
-				return new \WP_Error( 'jisento_path', \esc_html( sprintf( __( 'The package contains WordPress core file %s but was not exported with core files. It was rejected.', 'jisento-migration' ), $relative ) ));
-			}
+			// WordPress core files (wp-admin, wp-includes) are never written by a restore, whatever the package contains.
+			return '';
 		}
-		$content_rel = 0 === strpos( $relative, 'wp-content/' ) ? substr( $relative, strlen( 'wp-content/' ) ) : ( $core ? '' : $relative );
-		if ( ! $core && self::is_protected_content_path( $content_rel, isset( $state['jisento_copies'] ) ? $state['jisento_copies'] : array() ) ) {
+		$content_rel = 0 === strpos( $relative, 'wp-content/' ) ? substr( $relative, strlen( 'wp-content/' ) ) : $relative;
+		if ( self::is_protected_content_path( $content_rel, isset( $state['jisento_copies'] ) ? $state['jisento_copies'] : array() ) ) {
 			return '';
 		}
 		$base = strtolower( basename( $relative ) );
@@ -1103,8 +1098,8 @@ class Importer {
 		} elseif ( in_array( $base, self::SKIP_BASENAMES, true ) ) {
 			return '';
 		}
-		$dest = $core ? rtrim( ABSPATH, '/\\' ) . '/' . $relative : rtrim( WP_CONTENT_DIR, '/\\' ) . '/' . $content_rel;
-		$root = $core ? rtrim( ABSPATH, '/\\' ) : rtrim( WP_CONTENT_DIR, '/\\' );
+		$dest = rtrim( WP_CONTENT_DIR, '/\\' ) . '/' . $content_rel;
+		$root = rtrim( WP_CONTENT_DIR, '/\\' );
 		$safe = self::contained( $dest, $root );
 		if ( is_wp_error( $safe ) ) {
 			return $safe;

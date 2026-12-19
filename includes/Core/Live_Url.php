@@ -66,6 +66,20 @@ class Live_Url {
 		self::install_guard();
 	}
 
+	/**
+	 * Folder of an installed theme, using WordPress's own theme root.
+	 *
+	 * @param string $slug Theme folder name.
+	 * @return string
+	 */
+	private static function theme_dir( $slug ) {
+		$root = function_exists( 'get_theme_root' ) ? (string) get_theme_root( $slug ) : '';
+		if ( '' === $root ) {
+			$root = WP_CONTENT_DIR . '/themes';
+		}
+		return rtrim( $root, '/\\' ) . '/' . $slug;
+	}
+
 	public static function hold() {
 		$pin = self::read();
 		if ( ! $pin || ! empty( $pin['released'] ) ) {
@@ -260,12 +274,12 @@ class Live_Url {
 		if ( '' === $stylesheet ) {
 			return false;
 		}
-		$dir = WP_CONTENT_DIR . '/themes/' . $stylesheet;
+		$dir = self::theme_dir( $stylesheet );
 		if ( ! is_dir( $dir ) || ! is_readable( $dir . '/style.css' ) ) {
 			return false;
 		}
 		if ( '' !== $template && $template !== $stylesheet ) {
-			$parent = WP_CONTENT_DIR . '/themes/' . $template;
+			$parent = self::theme_dir( $template );
 			if ( ! is_dir( $parent ) || ! is_readable( $parent . '/style.css' ) ) {
 				return false;
 			}

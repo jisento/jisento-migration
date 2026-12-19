@@ -45,9 +45,11 @@ class Cleanup {
 			\LiteSpeed\Purge::purge_all();
 		}
 
+		$uploads    = function_exists( 'wp_upload_dir' ) ? wp_upload_dir( null, false ) : array();
+		$upload_dir = ( is_array( $uploads ) && ! empty( $uploads['basedir'] ) ) ? (string) $uploads['basedir'] : WP_CONTENT_DIR . '/uploads';
 		$cache_dirs = array(
 			WP_CONTENT_DIR . '/cache',
-			WP_CONTENT_DIR . '/uploads/elementor/css',
+			$upload_dir . '/elementor/css',
 			WP_CONTENT_DIR . '/et-cache',
 		);
 		foreach ( $cache_dirs as $dir ) {
@@ -150,11 +152,17 @@ class Cleanup {
 		delete_transient( 'wc_products_onsale' );
 	}
 
+	private static function uploads_ok() {
+		$uploads = function_exists( 'wp_upload_dir' ) ? wp_upload_dir( null, false ) : array();
+		$dir     = ( is_array( $uploads ) && ! empty( $uploads['basedir'] ) ) ? (string) $uploads['basedir'] : WP_CONTENT_DIR . '/uploads';
+		return is_dir( $dir ) && is_readable( $dir );
+	}
+
 	public function verify( array &$report ) {
 		$report['verify'] = array(
 			'theme'    => wp_get_theme()->exists(),
 			'database' => $this->db_ok(),
-			'uploads'  => is_dir( WP_CONTENT_DIR . '/uploads' ) && is_readable( WP_CONTENT_DIR . '/uploads' ),
+			'uploads'  => self::uploads_ok(),
 			'plugins'  => is_dir( WP_PLUGIN_DIR ),
 		);
 		$home = get_option( 'home' );

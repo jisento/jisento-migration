@@ -18,6 +18,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Database_Exporter {
 
 	/**
+	 * Option rows that hold WordPress authentication keys and salts. They stay on the site they belong to.
+	 */
+	const SECRET_OPTIONS = array(
+		'auth_key',
+		'secure_auth_key',
+		'logged_in_key',
+		'nonce_key',
+		'auth_salt',
+		'secure_auth_salt',
+		'logged_in_salt',
+		'nonce_salt',
+	);
+
+
+	/**
 	 * Flush a multi-row INSERT when statement text reaches this size (~1.5 MiB).
 	 */
 	const INSERT_FLUSH_BYTES = 1572864;
@@ -315,6 +330,13 @@ class Database_Exporter {
 		}
 		$order  = ' ORDER BY ' . implode( ', ', $order_sql );
 		$offset = 0;
+		// Authentication keys and salts that WordPress keeps in the options table are never written into a package.
+		$secret_sql  = '';
+		$secret_args = array();
+		if ( $table === $this->wpdb->options ) {
+			$secret_sql  = $ident . '.`option_name` NOT IN (' . implode( ', ', array_fill( 0, count( self::SECRET_OPTIONS ), '%s' ) ) . ')';
+			$secret_args = self::SECRET_OPTIONS;
+		}
 		if ( $keyed ) {
 			$where = '';
 			$args  = array();
@@ -334,13 +356,18 @@ class Database_Exporter {
 				/* translators: %s: runtime values. */
 				return new \WP_Error( 'jisento_export_cursor', \esc_html( sprintf( __( 'The export cursor for table %s is not a keyset cursor, so the export stopped instead of writing the table again.', 'jisento-migration' ), $table ) ));
 			}
+			if ( '' !== $secret_sql ) {
+				// The keyset predicate is wrapped in parentheses so the extra AND cannot change its meaning.
+				$where = ( '' === $where ? ' WHERE ' : ' WHERE (' . substr( $where, 7 ) . ') AND ' ) . $secret_sql;
+				$args  = array_merge( $args, $secret_args );
+			}
 			$args[] = $limit;
 			$sql    = 'SELECT ' . $select . ' FROM ' . $ident . $where . $order . ' LIMIT %d';
 			$rows   = $this->wpdb->get_results( $this->wpdb->prepare( $sql, ...$args ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Keyset page of a table being exported; $ident is an escaped table name, not request input.
 		} else {
 			$offset = ( is_array( $cursor ) && isset( $cursor['__offset'] ) ) ? max( 0, (int) $cursor['__offset'] ) : 0;
-			$sql    = 'SELECT ' . $select . ' FROM ' . $ident . $order . ' LIMIT %d OFFSET %d';
-			$rows   = $this->wpdb->get_results( $this->wpdb->prepare( $sql, $limit, $offset ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Offset page of a table being exported; $ident is an escaped table name, not request input.
+			$sql    = 'SELECT ' . $select . ' FROM ' . $ident . ( '' !== $secret_sql ? ' WHERE ' . $secret_sql : '' ) . $order . ' LIMIT %d OFFSET %d';
+			$rows   = $this->wpdb->get_results( $this->wpdb->prepare( $sql, ...array_merge( $secret_args, array( $limit, $offset ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Offset page of a table being exported; $ident is an escaped table name, not request input.
 		}
 		if ( ! is_array( $rows ) ) {
 			/* translators: %1$s, %2$s: runtime values. */
