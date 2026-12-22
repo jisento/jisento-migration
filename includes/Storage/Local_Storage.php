@@ -3,9 +3,10 @@
  * Local filesystem storage under wp-content/uploads/jisento-{suffix}/.
  *
  * The random suffix is generated once and stored in the jisento_storage_suffix option
- * so the folder is not a predictable public uploads path. A copy also lives in a file
- * the database swap cannot replace: otherwise the restored option points at a different
- * folder, the job token no longer matches, and the live-url pin is left behind.
+ * so the folder is not a predictable public uploads path. A copy also lives in a small file
+ * under uploads/jisento-migration/ that the database swap cannot replace: otherwise the
+ * restored option points at a different folder, the job token no longer matches, and the
+ * live-url pin is left behind. Exports skip it and imports never restore it (uploads/jisento-*).
  * On upgrade, data is moved from the legacy wp-content/jisento/ location so existing
  * backups stay listed.
  *
@@ -83,7 +84,9 @@ class Local_Storage implements Storage_Adapter {
 
 	/**
 	 * File that keeps the destination suffix across a database swap.
-	 * The plugin directory is not replaced by an import. Tests may point the constant at a temp file.
+	 * It lives in uploads/jisento-migration/ (a folder named after the plugin slug). Exports skip
+	 * every uploads/jisento-* folder and imports never restore one, so a package cannot replace it.
+	 * Tests may point the constant at a temp file.
 	 *
 	 * The default file is a PHP file that exits at once, so a web request for it prints
 	 * nothing and the random storage folder name is not exposed (a plain text file would be
@@ -95,10 +98,21 @@ class Local_Storage implements Storage_Adapter {
 		if ( defined( 'JISENTO_SUFFIX_FILE' ) ) {
 			return (string) JISENTO_SUFFIX_FILE;
 		}
-		if ( defined( 'JISENTO_PATH' ) ) {
-			return rtrim( str_replace( '\\', '/', JISENTO_PATH ), '/' ) . '/storage-suffix.php';
+		return rtrim( str_replace( '\\', '/', self::uploads_basedir() ), '/' ) . '/jisento-migration/storage-suffix.php';
+	}
+
+	/**
+	 * Suffix files that releases before 1.0.1 kept inside the plugin folder.
+	 * They are read once, copied to the uploads location, and removed.
+	 *
+	 * @return string[]
+	 */
+	private static function plugin_folder_suffix_files() {
+		if ( defined( 'JISENTO_SUFFIX_FILE' ) || ! defined( 'JISENTO_PATH' ) ) {
+			return array();
 		}
-		return '';
+		$base = rtrim( str_replace( '\\', '/', JISENTO_PATH ), '/' );
+		return array( $base . '/storage-suffix.php', $base . '/storage-suffix' );
 	}
 
 	/**
@@ -161,7 +175,26 @@ class Local_Storage implements Storage_Adapter {
 		if ( '' !== $suffix && self::write_suffix_file( $suffix ) ) {
 			@unlink( $legacy ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Removes the plugin's own legacy suffix file.
 		}
-		return $suffix;
+		if ( '' !== $suffix ) {
+			return $suffix;
+		}
+		// Move a suffix kept in the plugin folder by an earlier release into uploads, then remove the old copies.
+		$old_files = self::plugin_folder_suffix_files();
+		foreach ( $old_files as $old_file ) {
+			$suffix = self::read_suffix_from( $old_file );
+			if ( '' === $suffix ) {
+				continue;
+			}
+			if ( self::write_suffix_file( $suffix ) ) {
+				foreach ( $old_files as $remove ) {
+					if ( is_file( $remove ) ) {
+						@unlink( $remove ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Removes the plugin's own legacy suffix file.
+					}
+				}
+			}
+			return $suffix;
+		}
+		return '';
 	}
 
 	/**
@@ -184,9 +217,26 @@ class Local_Storage implements Storage_Adapter {
 				return false;
 			}
 		}
+		if ( ! defined( 'JISENTO_SUFFIX_FILE' ) ) {
+			self::protect_suffix_dir( $dir );
+		}
 		$guard   = ( '.php' === substr( $file, -4 ) ) ? self::SUFFIX_FILE_GUARD : '';
 		$written = file_put_contents( $file, $guard . $suffix, LOCK_EX );
 		return false !== $written;
+	}
+
+	/**
+	 * Keep the suffix folder from being listed or read over HTTP (Apache, IIS), and silent elsewhere.
+	 *
+	 * @param string $dir Folder holding the suffix file.
+	 */
+	private static function protect_suffix_dir( $dir ) {
+		if ( ! file_exists( $dir . '/index.php' ) ) {
+			file_put_contents( $dir . '/index.php', "<?php\n// Silence is golden.\n" );
+		}
+		if ( ! file_exists( $dir . '/.htaccess' ) ) {
+			file_put_contents( $dir . '/.htaccess', "Deny from all\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n" );
+		}
 	}
 
 	/**
@@ -292,7 +342,10 @@ class Local_Storage implements Storage_Adapter {
 				continue;
 			}
 			if ( ! @rename( $from, $to ) ) {
-				$this->copy_tree( $from, $to );
+				if ( ! $this->copy_tree( $from, $to ) ) {
+					// Keep the legacy copy: deleting it now would lose the backup.
+					continue;
+				}
 				if ( is_dir( $from ) ) {
 					$this->delete_tree( $from );
 				} elseif ( is_file( $from ) ) {
@@ -312,29 +365,35 @@ class Local_Storage implements Storage_Adapter {
 	}
 
 	/**
+	 * Copy a file or folder tree.
+	 *
 	 * @param string $from Source path.
 	 * @param string $to   Destination path.
+	 * @return bool True only when everything was copied.
 	 */
 	private function copy_tree( $from, $to ) {
 		if ( is_file( $from ) ) {
 			wp_mkdir_p( dirname( $to ) );
-			@copy( $from, $to );
-			return;
+			return @copy( $from, $to );
 		}
 		if ( ! is_dir( $from ) ) {
-			return;
+			return true;
 		}
 		wp_mkdir_p( $to );
 		$items = @scandir( $from );
 		if ( ! is_array( $items ) ) {
-			return;
+			return false;
 		}
+		$ok = true;
 		foreach ( $items as $item ) {
 			if ( '.' === $item || '..' === $item ) {
 				continue;
 			}
-			$this->copy_tree( $from . '/' . $item, $to . '/' . $item );
+			if ( ! $this->copy_tree( $from . '/' . $item, $to . '/' . $item ) ) {
+				$ok = false;
+			}
 		}
+		return $ok;
 	}
 
 	private function protect_dir( $dir ) {

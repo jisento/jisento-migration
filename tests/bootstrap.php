@@ -12,7 +12,7 @@ ini_set( 'display_errors', '1' );
 if ( ! defined( 'ABSPATH' ) ) {
 	define( 'ABSPATH', sys_get_temp_dir() . '/jisento-wp/' );
 }
-if ( ! defined( 'JISENTO_SUFFIX_FILE' ) ) {
+if ( ! defined( 'JISENTO_SUFFIX_FILE' ) && ! defined( 'JISENTO_TEST_DEFAULT_SUFFIX_FILE' ) ) {
 	$jisento_suffix_dir = defined( 'WP_CONTENT_DIR' ) ? WP_CONTENT_DIR : sys_get_temp_dir() . '/jisento-suffix-' . getmypid();
 	if ( ! is_dir( $jisento_suffix_dir ) ) {
 		@mkdir( $jisento_suffix_dir, 0777, true );

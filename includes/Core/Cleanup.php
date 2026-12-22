@@ -46,12 +46,14 @@ class Cleanup {
 		}
 
 		$uploads    = function_exists( 'wp_upload_dir' ) ? wp_upload_dir( null, false ) : array();
-		$upload_dir = ( is_array( $uploads ) && ! empty( $uploads['basedir'] ) ) ? (string) $uploads['basedir'] : WP_CONTENT_DIR . '/uploads';
 		$cache_dirs = array(
 			WP_CONTENT_DIR . '/cache',
-			$upload_dir . '/elementor/css',
 			WP_CONTENT_DIR . '/et-cache',
 		);
+		// Only clear the Elementor cache when WordPress reports the uploads folder.
+		if ( is_array( $uploads ) && ! empty( $uploads['basedir'] ) ) {
+			$cache_dirs[] = (string) $uploads['basedir'] . '/elementor/css';
+		}
 		foreach ( $cache_dirs as $dir ) {
 			$this->empty_dir( $dir );
 		}
@@ -154,7 +156,10 @@ class Cleanup {
 
 	private static function uploads_ok() {
 		$uploads = function_exists( 'wp_upload_dir' ) ? wp_upload_dir( null, false ) : array();
-		$dir     = ( is_array( $uploads ) && ! empty( $uploads['basedir'] ) ) ? (string) $uploads['basedir'] : WP_CONTENT_DIR . '/uploads';
+		if ( ! is_array( $uploads ) || empty( $uploads['basedir'] ) ) {
+			return false;
+		}
+		$dir = (string) $uploads['basedir'];
 		return is_dir( $dir ) && is_readable( $dir );
 	}
 

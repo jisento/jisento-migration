@@ -100,7 +100,7 @@ class Installer {
 			status varchar(20) NOT NULL DEFAULT 'processing',
 			created_at datetime NOT NULL,
 			PRIMARY KEY  (id),
-			KEY storage_key (storage_key),
+			KEY storage_key (storage_key(191)),
 			KEY migration_id (migration_id)
 		) {$charset};
 
